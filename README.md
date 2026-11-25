@@ -1,126 +1,149 @@
 # Transito AI
 
-Intelligent trip analysis API built with **FastAPI**. Given an origin and a destination, it computes the best route, fetches forecast weather along the corridor, and produces a deterministic, explainable weather-disruption assessment. Route analysis never calls a language model. An optional authenticated chatbot uses Ollama to explain route and weather facts through a small allowlisted tool set.
+Intelligent trip analysis with a React frontend and a FastAPI backend. Given an origin and a
+destination, the backend computes the best route, fetches forecast weather along the corridor, and
+produces a deterministic, explainable weather-disruption assessment. Route analysis never calls a
+language model. An optional authenticated chatbot uses Ollama to explain route and weather facts
+through a small allowlisted tool set.
+
+## Monorepo layout
+
+```
+.
+├── apps/
+│   ├── backend/                # FastAPI service (Python)
+│   │   ├── app/
+│   │   │   ├── main.py         # FastAPI app entry point
+│   │   │   ├── config.py       # Environment configuration
+│   │   │   ├── database.py     # SQLAlchemy engine/session setup
+│   │   │   ├── models.py       # ORM models
+│   │   │   ├── schemas.py      # Pydantic request/response models
+│   │   │   ├── routers/        # auth, analysis, history, chat
+│   │   │   └── services/       # routing, weather, assessment, chat, security, ...
+│   │   ├── migrations/         # Alembic migrations
+│   │   ├── test/               # Backend unit and API tests
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml
+│   │   ├── requirements.txt
+│   │   └── .env.example
+│   └── frontend/               # React + TypeScript + Vite + Tailwind SPA
+│       ├── src/
+│       │   ├── components/     # Layout, UI primitives, badges, icons
+│       │   ├── pages/          # Overview, analyze, history, chat, auth
+│       │   ├── auth/           # Session context
+│       │   └── lib/            # Typed API client and formatters
+│       ├── Dockerfile
+│       └── nginx.conf          # Serves the SPA and proxies /api to the backend
+├── docker-compose.yml          # frontend + backend + postgres + ollama
+└── .github/workflows/ci.yml    # backend quality checks and frontend build
+```
 
 ## Features
 
-- **Authentication** — JWT-based register/login/logout with scrypt password hashing and server-side token revocation.
-- **Trip analysis** — computes distance, duration and samples five points along a route corridor via OpenRoute Service.
-- **Weather context** — fetches forecast conditions for the estimated arrival time at each sample point using Open-Meteo.
-- **Deterministic assessment** — a versioned rules service classifies weather disruption (`none`, `minor`, `moderate`, `high`) with explicit evidence and limitations. It does not claim a traffic-delay probability.
-- **History** — every analysis is stored per user with its assessment source/version; legacy model-generated rows stay clearly labelled as `legacy-ai`.
-- **Chatbot (optional)** — an authenticated `/chat` endpoint calls Ollama with a fixed system prompt and allowlisted tools. Conversation history is bounded, retained for a configurable period, and deletable by its owner.
-- **Interactive docs** — automatic OpenAPI docs served at `/docs`.
+- **Authentication** — JWT-based register/login/logout with scrypt password hashing and server-side
+  token revocation.
+- **Trip analysis** — distance, duration and five sample points along a route corridor via
+  OpenRoute Service.
+- **Weather context** — forecast conditions for the estimated arrival time at each sample point
+  using Open-Meteo.
+- **Deterministic assessment** — a versioned rules service classifies weather disruption
+  (`none`, `minor`, `moderate`, `high`) with explicit evidence and limitations. It does not claim a
+  traffic-delay probability.
+- **History** — every analysis is stored per user with its assessment source/version; legacy
+  model-generated rows stay clearly labelled as `legacy-ai`.
+- **Chatbot (optional)** — authenticated `/chat` endpoint using Ollama with a fixed system prompt
+  and allowlisted tools. Conversations are bounded, retained for a configurable period and
+  deletable by their owner.
+- **Frontend** — responsive dashboard, route analysis form with results, paginated history and a
+  conversation-based chat UI.
 
 ## Tech stack
 
-| Component | Technology |
+| Area | Technology |
 | --- | --- |
-| API framework | [FastAPI](https://fastapi.tiangolo.com) + Uvicorn |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router |
+| API | FastAPI + Uvicorn |
 | Database | PostgreSQL (SQLAlchemy 2.0 + psycopg) |
 | Authentication | PyJWT (HS256) + scrypt |
 | Routing | [OpenRoute Service](https://openrouteservice.org) |
 | Weather | [Open-Meteo](https://open-meteo.com) |
 | Chat LLM (optional) | [Ollama](https://ollama.com) `/api/chat` |
 
-## Project structure
-
-```
-.
-├── main.py                 # FastAPI app entry point
-├── config.py               # Environment configuration
-├── database.py             # SQLAlchemy engine/session setup
-├── models.py               # ORM models (users, analyses, chat, revoked tokens)
-├── schemas.py              # Pydantic request/response models
-├── routers/
-│   ├── auth.py             # /auth endpoints
-│   ├── analysis.py         # /analyze/route endpoint (deterministic)
-│   ├── history.py          # /history endpoint
-│   └── chat.py             # /chat endpoints
-├── services/
-│   ├── security.py         # password hashing, JWTs, token revocation
-│   ├── routing.py          # OpenRoute integration
-│   ├── weather.py          # Open-Meteo integration
-│   ├── geo.py              # corridor sampling
-│   ├── assessment.py       # versioned deterministic weather rules
-│   ├── trips.py            # deterministic route+weather orchestration
-│   ├── http.py             # shared HTTP client and retries
-│   ├── chat.py             # bounded conversation orchestration
-│   ├── chat_tools.py       # allowlisted, validated chat tools
-│   └── llm/                # chat provider boundary (Ollama)
-└── test/                   # unit and API tests
-```
-
 ## Requirements
 
 - Python 3.11+
-- PostgreSQL (running locally)
+- PostgreSQL (running locally or via Docker Compose)
+- Node.js 20.19+ / 22.12+ (24 recommended)
 - An [OpenRoute API key](https://openrouteservice.org) (free tier available)
-- Optional: [Ollama](https://ollama.com) with a model pulled (e.g. `ollama pull qwen3:4b`) for `/chat` only
+- Optional: Ollama with a model pulled (e.g. `ollama pull qwen3:4b`) for `/chat` only
 
-## Getting started
+## Local development
 
-### 1. Clone and set up the environment
+### 1. Backend
 
 ```bash
-git clone <your-repo-url>
-cd transito
-python -m venv venv
-venv\Scripts\activate        # Windows
-# source venv/bin/activate   # macOS/Linux
+cd apps/backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
 
-### 2. Configure environment variables
+cp .env.example .env             # Windows: copy .env.example .env
+# Edit .env: DATABASE_URL, OPENROUTE_API_KEY, JWT_SECRET_KEY
 
-```bash
-copy .env.example .env      # Windows
-# cp .env.example .env      # macOS/Linux
-```
-
-Edit `.env` at minimum:
-
-```ini
-DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/railflow
-OPENROUTE_API_KEY=your-openroute-key-here
-JWT_SECRET_KEY=replace-with-a-long-random-secret
-```
-
-### 3. Apply database migrations
-
-```bash
 alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
-### 4. Run the API
+The API is available at http://localhost:8000 with interactive docs at
+http://localhost:8000/docs. `GET /health` is the liveness check and `GET /ready` checks the
+database.
+
+Run the backend checks:
 
 ```bash
-uvicorn main:app --reload
+cd apps/backend
+pytest -q
+ruff check .
+ruff format --check .
+mypy .
 ```
 
-Open http://localhost:8000/docs for the interactive Swagger UI.
+### 2. Frontend
 
-Use `GET /health` for a liveness check and `GET /ready` for a readiness check.
+In a second terminal:
 
-### Run with Docker
+```bash
+cd apps/frontend
+npm install
+npm run dev
+```
 
-Set `OPENROUTE_API_KEY` and `JWT_SECRET_KEY` in your environment, then run:
+Open http://localhost:5173. The Vite dev server proxies `/api` to `http://localhost:8000`, so the
+frontend talks to the backend without CORS configuration. Set `VITE_API_URL` if you want to target
+a different API base URL (it defaults to `/api`).
+
+Production build:
+
+```bash
+cd apps/frontend
+npm run build     # type-checks, then emits dist/
+npm run preview
+```
+
+### 3. Docker Compose (all services)
+
+Set `OPENROUTE_API_KEY` and `JWT_SECRET_KEY` in your environment, then from the repository root:
 
 ```bash
 docker compose up --build
 ```
 
-The Compose setup starts the API, PostgreSQL, and Ollama. Ollama is only needed for
-`/chat`; `/analyze/route` works without it. Pull the configured model inside the Ollama
-container before using the chatbot.
-
-### 5. Run automated tests
-
-```bash
-pytest
-```
-
-The test suite mocks external services, so it does not require Ollama, OpenRoute, or an internet connection.
+| Service | URL | Notes |
+| --- | --- | --- |
+| Frontend | http://localhost:3000 | nginx serves the SPA and proxies `/api` to the backend |
+| Backend | http://localhost:8000 | Interactive docs at `/docs` |
+| PostgreSQL | localhost:5432 | Database `transito`, user/password `transito` |
+| Ollama | http://localhost:11434 | Needed only for `/chat`; pull the configured model once |
 
 ## API endpoints
 
@@ -138,37 +161,29 @@ The test suite mocks external services, so it does not require Ollama, OpenRoute
 | --- | --- | --- |
 | `POST` | `/analyze/route` | Deterministic trip analysis. Body: `origin`, `destination` (`lat`/`lon`) and optional `profile`. Requires `Authorization: Bearer <token>` |
 
-Supported `profile` values: `driving-car`, `driving-hgv`, `foot-walking`, `foot-hiking`, `cycling-regular`, `cycling-road`, `cycling-mountain`, `cycling-electric`, and `wheelchair`.
-
-Example request:
-
-```bash
-curl -X POST http://localhost:8000/analyze/route \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <token>" \
-  -d '{
-    "origin":       {"lat": -23.5213, "lon": -46.1967},
-    "destination":  {"lat": -23.5213, "lon": -46.2254},
-    "profile": "driving-car"
-  }'
-```
+Supported `profile` values: `driving-car`, `driving-hgv`, `foot-walking`, `foot-hiking`,
+`cycling-regular`, `cycling-road`, `cycling-mountain`, `cycling-electric`, and `wheelchair`.
 
 The response contains the route summary, the five sampled forecast points, and a
 `DeterministicAssessment` with `weather_disruption`, evidence, a recommendation,
 `source: "rules"`, `version`, `forecast_source`, `forecast_times`, and `limitations`.
 It never calls Ollama.
 
+If the coordinates are outside the routable network (for example a point in the ocean), OpenRoute
+returns `404` and the API responds with `400` and the detail `No route found between the given
+coordinates`. Double-check the latitude/longitude pair in that case — the JSON body uses `lat`
+then `lon`, while the upstream provider expects `lon,lat`.
+
 #### What `weather_disruption` means
 
-The level (`none`, `minor`, `moderate`, `high`) describes forecast weather's potential
-to disrupt travel at the sampled corridor points. It is computed from WMO weather codes,
-precipitation, and wind, with an exposure adjustment for walking/cycling/wheelchair
-profiles. Thresholds live in `services/assessment.py` and are covered by unit tests.
+The level (`none`, `minor`, `moderate`, `high`) describes forecast weather's potential to disrupt
+travel at the sampled corridor points. It is computed from WMO weather codes, precipitation, and
+wind, with an exposure adjustment for walking/cycling/wheelchair profiles. Thresholds live in
+`services/assessment.py` and are covered by unit tests.
 
 It is **not** a traffic-delay probability, road-closure report, or authoritative safety
-assessment: the service has no traffic observations and does not replace official
-warnings. Changing a threshold requires a new `ASSESSMENT_VERSION` so stored results
-remain interpretable.
+assessment: the service has no traffic observations and does not replace official warnings.
+Changing a threshold requires a new `ASSESSMENT_VERSION` so stored results remain interpretable.
 
 ### Chat
 
@@ -180,12 +195,12 @@ remain interpretable.
 | `DELETE` | `/chat/conversations/{id}` | Delete one conversation owned by the caller (`204`) |
 
 Chat requires authentication, is rate-limited per user, and returns `503` when Ollama is
-unavailable. The model can only call three allowlisted, schema-validated tools:
-`analyze_route`, `get_saved_analysis` (scoped to the caller in the database query), and
-`compare_profiles`. User and tool text is treated as untrusted data. Conversations are
-bounded by message/tool/response limits and expired after `CHAT_RETENTION_DAYS`.
+unavailable. The model can only call three allowlisted, schema-validated tools: `analyze_route`,
+`get_saved_analysis` (scoped to the caller in the database query), and `compare_profiles`. User and
+tool text is treated as untrusted data. Conversations are bounded by message/tool/response limits
+and expired after `CHAT_RETENTION_DAYS`.
 
-### History
+### History and operations
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -193,41 +208,23 @@ bounded by message/tool/response limits and expired after `CHAT_RETENTION_DAYS`.
 | `GET` | `/health` | Liveness check |
 | `GET` | `/ready` | Readiness check (includes a database `SELECT 1`) |
 
-Each history entry includes `assessment_source` and `assessment_version`. Rows created by
-the former LLM route analysis are returned with `assessment_source: "legacy-ai"`, a null
-deterministic `assessment`, and their original payload under `legacy_analysis`; they are
-never relabelled as deterministic results.
+Each history entry includes `assessment_source` and `assessment_version`. Rows created by the
+former LLM route analysis are returned with `assessment_source: "legacy-ai"`, a null deterministic
+`assessment`, and their original payload under `legacy_analysis`; they are never relabelled as
+deterministic results.
 
-## Environment variables
+## Configuration
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | yes | — | SQLAlchemy connection string |
-| `OPENROUTE_API_KEY` | yes | — | OpenRoute API key |
-| `OPENROUTE_ROUTING_URL` | no | OpenRoute directions v2 | Routing base URL |
-| `OPENROUTE_TIMEOUT` | no | `10` | Routing request timeout (s) |
-| `OPEN_METEO_URL` | no | Open-Meteo forecast | Weather API URL |
-| `WEATHER_TIMEOUT` | no | `10` | Weather request timeout (s) |
-| `OLLAMA_URL` | no | `http://localhost:11434` | Ollama base URL (chat only) |
-| `OLLAMA_MODEL` | no | `qwen3:4b` | Ollama model name (chat only) |
-| `OLLAMA_TIMEOUT` | no | `60` | Ollama request timeout (s) |
-| `CHAT_MAX_MESSAGE_CHARS` | no | `4000` | Maximum user message length |
-| `CHAT_MAX_RESPONSE_CHARS` | no | `8000` | Maximum stored/returned assistant response |
-| `CHAT_MAX_HISTORY_MESSAGES` | no | `20` | Prior messages included in a chat prompt |
-| `CHAT_MAX_TOOL_CALLS` | no | `3` | Tool calls permitted per chat turn |
-| `CHAT_MAX_TOOL_RESULT_CHARS` | no | `6000` | Maximum serialized tool result |
-| `CHAT_RETENTION_DAYS` | no | `30` | Age after which conversations are purged |
-| `CHAT_RATE_LIMIT_REQUESTS` | no | `20` | Chat requests permitted per user window |
-| `CHAT_RATE_LIMIT_WINDOW_SECONDS` | no | `60` | Chat rate-limit window |
-| `HTTP_RETRY_ATTEMPTS` | no | `3` | Attempts for transient upstream failures |
-| `HTTP_RETRY_BACKOFF_SECONDS` | no | `0.25` | Initial retry delay; increases exponentially |
-| `HTTP_MAX_CONNECTIONS` | no | `20` | Maximum pooled upstream HTTP connections |
-| `JWT_SECRET_KEY` | yes | — | JWT signing secret; use a long random value |
-| `JWT_ALGORITHM` | no | `HS256` | JWT signing algorithm |
-| `JWT_EXPIRE_MINUTES` | no | `60` | Access token lifetime |
-| `ALLOWED_ORIGINS` | no | — | Comma-separated browser origins permitted by CORS |
-| `RATE_LIMIT_ATTEMPTS` | no | `5` | Login/register attempts permitted per window and IP |
-| `RATE_LIMIT_WINDOW_SECONDS` | no | `60` | Login/register rate-limit window |
+All backend settings are documented in [`apps/backend/.env.example`](apps/backend/.env.example).
+The most important ones:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | SQLAlchemy connection string |
+| `OPENROUTE_API_KEY` | yes | OpenRoute API key |
+| `JWT_SECRET_KEY` | yes | JWT signing secret; use a long random value |
+| `ALLOWED_ORIGINS` | no | Comma-separated origins allowed to call the API directly |
+| `OLLAMA_URL` / `OLLAMA_MODEL` | no | Chat provider settings (defaults: `http://localhost:11434`, `qwen3:4b`) |
 
 ## License
 

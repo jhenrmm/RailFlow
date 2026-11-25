@@ -1,7 +1,7 @@
 services:
-  app:
-    build: .
-    command: sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"
+  backend:
+    build: ./apps/backend
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
     environment:
@@ -9,11 +9,19 @@ services:
       OPENROUTE_API_KEY: ${OPENROUTE_API_KEY:?Set OPENROUTE_API_KEY in your environment}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your environment}
       OLLAMA_URL: http://ollama:11434
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
     depends_on:
       postgres:
         condition: service_healthy
       ollama:
         condition: service_started
+
+  frontend:
+    build: ./apps/frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
 
   postgres:
     image: postgres:16-alpine

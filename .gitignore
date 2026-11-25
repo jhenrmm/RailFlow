@@ -3,15 +3,20 @@
 .env.*
 !.env.example
 
-# Virtual environment
+# Python virtual environments
 venv/
 .venv/
 
-# Python
+# Python caches and artifacts
 __pycache__/
 *.pyc
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Node / frontend
+node_modules/
+dist/
+*.local
 
 transito-ai-roadmap.md
