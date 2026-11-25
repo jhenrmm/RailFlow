@@ -31,7 +31,11 @@ def sample_corridor_points(route: dict, count: int = 5) -> list[tuple[str, float
         while segment < len(lengths) - 1 and travelled + lengths[segment] < target:
             travelled += lengths[segment]
             segment += 1
-        fraction = (target - travelled) / lengths[segment]
+        # Duplicate vertices create zero-length segments; keep sampling stable
+        # instead of dividing by zero.
+        length = lengths[segment]
+        fraction = 0.0 if length <= 0 else (target - travelled) / length
+        fraction = min(1.0, max(0.0, fraction))
         start, end = coords[segment], coords[segment + 1]
         lat = start["lat"] + fraction * (end["lat"] - start["lat"])
         lon = start["lon"] + fraction * (end["lon"] - start["lon"])

@@ -1,5 +1,5 @@
 from config import OPENROUTE_API_KEY, OPENROUTE_ROUTING_URL, OPENROUTE_TIMEOUT
-from services.http import request_with_retries
+from services.http import UpstreamServiceError, request_with_retries
 
 PROFILES = (
     "driving-car",
@@ -48,4 +48,7 @@ def fetch_route(origin, destination, profile: str) -> dict:
         f"&start={start}&end={end}&format=geojson"
     )
     response = request_with_retries("GET", url, timeout=OPENROUTE_TIMEOUT)
-    return _extract(response.json())
+    try:
+        return _extract(response.json())
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise UpstreamServiceError("OpenRoute returned an unusable route") from exc

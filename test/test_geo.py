@@ -20,6 +20,23 @@ def test_samples_corridor_by_distance_with_endpoints():
     assert points[1][2] == pytest.approx(1.5)
 
 
+def test_handles_duplicate_vertices_without_dividing_by_zero():
+    route = {
+        "coordinates": [
+            {"lat": 0.0, "lon": 0.0},
+            {"lat": 0.0, "lon": 0.0},
+            {"lat": 0.0, "lon": 2.0},
+            {"lat": 0.0, "lon": 2.0},
+        ]
+    }
+
+    points = sample_corridor_points(route, count=3)
+
+    assert points[0][1:3] == (0.0, 0.0)
+    assert points[-1][1:3] == (0.0, 2.0)
+    assert points[1][2] == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     "coordinates",
     [[], [{"lat": 0.0, "lon": 0.0}], [{"lat": 0.0, "lon": 0.0}] * 2],

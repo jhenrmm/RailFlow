@@ -16,6 +16,7 @@ class User(Base):
     password: Mapped[str] = mapped_column(String(255), nullable=False)
 
     analyses: Mapped[list["RouteAnalysisHistory"]] = relationship(back_populates="user")
+    conversations: Mapped[list["ChatConversation"]] = relationship(back_populates="user")
 
 
 class RouteAnalysisHistory(Base):
@@ -41,7 +42,9 @@ class RouteAnalysisHistory(Base):
 
     weather_json: Mapped[str] = mapped_column(Text)
     analysis: Mapped[str] = mapped_column(Text)
-    model: Mapped[str] = mapped_column(String(64))
+    assessment_source: Mapped[str] = mapped_column(String(32), default="legacy-ai")
+    assessment_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -49,6 +52,42 @@ class RouteAnalysisHistory(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="analyses")
+
+
+class ChatConversation(Base):
+    __tablename__ = "chat_conversations"
+    __table_args__ = (Index("ix_chat_conversations_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped["User"] = relationship(back_populates="conversations")
+    messages: Mapped[list["ChatMessage"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.id",
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("ix_chat_messages_conversation_created", "conversation_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    conversation: Mapped["ChatConversation"] = relationship(back_populates="messages")
 
 
 class RevokedToken(Base):

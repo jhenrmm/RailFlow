@@ -24,6 +24,16 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
 OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "60"))
 
+# Chatbot boundaries
+CHAT_MAX_MESSAGE_CHARS = int(os.getenv("CHAT_MAX_MESSAGE_CHARS", "4000"))
+CHAT_MAX_RESPONSE_CHARS = int(os.getenv("CHAT_MAX_RESPONSE_CHARS", "8000"))
+CHAT_MAX_HISTORY_MESSAGES = int(os.getenv("CHAT_MAX_HISTORY_MESSAGES", "20"))
+CHAT_MAX_TOOL_CALLS = int(os.getenv("CHAT_MAX_TOOL_CALLS", "3"))
+CHAT_MAX_TOOL_RESULT_CHARS = int(os.getenv("CHAT_MAX_TOOL_RESULT_CHARS", "6000"))
+CHAT_RETENTION_DAYS = int(os.getenv("CHAT_RETENTION_DAYS", "30"))
+CHAT_RATE_LIMIT_REQUESTS = int(os.getenv("CHAT_RATE_LIMIT_REQUESTS", "20"))
+CHAT_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("CHAT_RATE_LIMIT_WINDOW_SECONDS", "60"))
+
 # Outbound HTTP
 HTTP_RETRY_ATTEMPTS = int(os.getenv("HTTP_RETRY_ATTEMPTS", "3"))
 HTTP_RETRY_BACKOFF_SECONDS = float(os.getenv("HTTP_RETRY_BACKOFF_SECONDS", "0.25"))
@@ -62,3 +72,13 @@ def validate_settings() -> None:
         raise RuntimeError("HTTP_RETRY_BACKOFF_SECONDS must not be negative")
     if HTTP_MAX_CONNECTIONS < 1:
         raise RuntimeError("HTTP_MAX_CONNECTIONS must be at least 1")
+    if CHAT_MAX_TOOL_CALLS < 1:
+        raise RuntimeError("CHAT_MAX_TOOL_CALLS must be at least 1")
+    if CHAT_MAX_MESSAGE_CHARS < 1 or CHAT_MAX_RESPONSE_CHARS < 1:
+        raise RuntimeError("Chat message and response limits must be positive")
+    if CHAT_MAX_HISTORY_MESSAGES < 0:
+        raise RuntimeError("CHAT_MAX_HISTORY_MESSAGES must not be negative")
+    if CHAT_RETENTION_DAYS < 1:
+        raise RuntimeError("CHAT_RETENTION_DAYS must be at least 1")
+    if CHAT_RATE_LIMIT_REQUESTS < 1 or CHAT_RATE_LIMIT_WINDOW_SECONDS < 1:
+        raise RuntimeError("Chat rate-limit settings must be positive")

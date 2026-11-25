@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import ALLOWED_ORIGINS, validate_settings
 from database import is_database_ready
-from routers import analysis, auth, history
+from routers import analysis, auth, chat, history
 from services.http import close_http_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -28,7 +28,7 @@ if ALLOWED_ORIGINS:
         CORSMiddleware,
         allow_origins=ALLOWED_ORIGINS,
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -51,3 +51,4 @@ def ready():
 app.include_router(auth.router)
 app.include_router(analysis.router)
 app.include_router(history.router)
+app.include_router(chat.router)

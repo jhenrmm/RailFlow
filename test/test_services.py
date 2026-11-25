@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from services import ai, routing, weather
+from services import routing, weather
 from services.http import UpstreamServiceError
 
 
@@ -42,48 +42,14 @@ def test_weather_uses_closest_hourly_forecast():
     assert result["weather_code"] == 2
 
 
-def test_retries_invalid_ai_output_until_valid(monkeypatch):
-    responses = iter(
-        [
-            {"message": {"content": "not json"}},
-            {
-                "message": {
-                    "content": (
-                        '{"summary":"Clear","weather_impact":"None",'
-                        '"delay_risk":"low","recommendation":"Travel normally"}'
-                    )
-                }
-            },
-        ]
-    )
+def test_weather_falls_back_to_current_without_hourly_data():
+    data = {"current": {"time": "2026-01-01T10:00", "temperature_2m": 10}}
 
-    class Response:
-        def __init__(self, body):
-            self._body = body
+    result = weather._context(data, datetime(2026, 1, 1, 10, 40, tzinfo=timezone.utc))
 
-        def json(self):
-            return self._body
-
-    monkeypatch.setattr(
-        ai,
-        "request_with_retries",
-        lambda *args, **kwargs: Response(next(responses)),
-    )
-
-    result = ai.analyze_trip({}, [])
-
-    assert result.delay_risk == "low"
-
-
-def test_reports_invalid_ai_output_after_bounded_retries(monkeypatch):
-    class Response:
-        def json(self):
-            return {"message": {"content": "not json"}}
-
-    monkeypatch.setattr(ai, "request_with_retries", lambda *args, **kwargs: Response())
-
-    with pytest.raises(ai.InvalidAiResponseError):
-        ai.analyze_trip({}, [])
+    assert result["time"] == "2026-01-01T10:00"
+    assert result["temperature_2m"] == 10
+    assert result["precipitation"] is None
 
 
 def test_upstream_errors_are_exposed_as_service_error(monkeypatch):
