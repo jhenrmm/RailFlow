@@ -119,8 +119,9 @@ npm run dev
 ```
 
 Open http://localhost:5173. The Vite dev server proxies `/api` to `http://localhost:8000`, so the
-frontend talks to the backend without CORS configuration. Set `VITE_API_URL` if you want to target
-a different API base URL (it defaults to `/api`).
+frontend talks to the backend without CORS configuration. `VITE_API_URL` is optional in development
+and defaults to `/api` (see `apps/frontend/.env.example`). In production, where there is no dev
+proxy, set it to the full backend URL **without** `/api` — the backend routes have no such prefix.
 
 Production build:
 
@@ -144,6 +145,30 @@ docker compose up --build
 | Backend | http://localhost:8000 | Interactive docs at `/docs` |
 | PostgreSQL | localhost:5432 | Database `transito`, user/password `transito` |
 | Ollama | http://localhost:11434 | Needed only for `/chat`; pull the configured model once |
+
+### 4. Render (frontend + backend in separate services)
+
+The `render.yaml` blueprint at the repository root deploys both services. Create a Blueprint from
+it and fill in the `sync: false` variables in the Render dashboard:
+
+| Service | Setting | Value |
+| --- | --- | --- |
+| backend | Root Directory | `apps/backend` |
+| backend | Build Command | `pip install -r requirements.txt` |
+| backend | Start Command | `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| backend | `DATABASE_URL` | `postgresql+psycopg://...` (not `postgres://...`) |
+| backend | `OPENROUTE_API_KEY`, `JWT_SECRET_KEY` | same values as local development |
+| backend | `ALLOWED_ORIGINS` | full frontend URL, e.g. `https://transito-frontend.onrender.com` |
+| frontend | Root Directory | `apps/frontend` |
+| frontend | Build Command | `npm ci && npm run build` |
+| frontend | Publish Directory | `dist` |
+| frontend | `VITE_API_URL` | full backend URL **without** `/api`, e.g. `https://transito-backend.onrender.com` |
+
+The backend Root Directory is important: starting uvicorn from the repository root as
+`uvicorn apps.backend.app.main:app` fails with `ModuleNotFoundError: No module named 'app'` because
+the backend uses absolute imports. `VITE_*` variables are inlined during the Vite build, so after
+changing `VITE_API_URL` you must rebuild/redeploy the frontend. Since the frontend calls a
+different origin, `ALLOWED_ORIGINS` on the backend must contain the frontend URL for CORS.
 
 ## API endpoints
 

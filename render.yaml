@@ -1,0 +1,38 @@
+# Render Blueprint para os dois serviços.
+# Ao criar o Blueprint, preencha no dashboard as variáveis marcadas como sync: false.
+services:
+  - type: web
+    name: transito-backend
+    runtime: python
+    # rootDir evita o erro "No module named 'app'": o uvicorn roda dentro de apps/backend,
+    # onde os imports absolutos (from app.config import ...) são resolvidos.
+    rootDir: apps/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      # Use o formato aceito pelo SQLAlchemy: postgresql+psycopg://...
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENROUTE_API_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      # URL do frontend, ex.: https://transito-frontend.onrender.com
+      - key: ALLOWED_ORIGINS
+        sync: false
+
+  - type: web
+    name: transito-frontend
+    runtime: static
+    rootDir: apps/frontend
+    buildCommand: npm ci && npm run build
+    staticBuildPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # O Vite embute essa variável no bundle durante o build.
+      # Informe a URL do backend SEM o sufixo /api, ex.: https://transito-backend.onrender.com
+      - key: VITE_API_URL
+        sync: false
