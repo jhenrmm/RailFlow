@@ -33,7 +33,7 @@ through a small allowlisted tool set.
 │       │   ├── auth/           # Session context
 │       │   └── lib/            # Typed API client and formatters
 │       ├── Dockerfile
-│       └── nginx.conf          # Serves the SPA and proxies /api to the backend
+│       └── nginx.conf          # Serves the SPA (keeps an optional /api proxy)
 ├── docker-compose.yml          # frontend + backend + postgres + ollama
 └── .github/workflows/ci.yml    # backend quality checks and frontend build
 ```
@@ -118,10 +118,14 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The Vite dev server proxies `/api` to `http://localhost:8000`, so the
-frontend talks to the backend without CORS configuration. `VITE_API_URL` is optional in development
-and defaults to `/api` (see `apps/frontend/.env.example`). In production, where there is no dev
-proxy, set it to the full backend URL **without** `/api` — the backend routes have no such prefix.
+Copy `apps/frontend/.env.example` to `apps/frontend/.env` before starting the dev server. The
+frontend always connects to the backend through `VITE_API_URL` — there is no `/api` proxy or
+hard-coded fallback. For local development use `VITE_API_URL=http://localhost:8000`; in production
+use the full backend URL (for example `https://transito-backend.onrender.com`). Never add `/api`:
+the backend routes have no such prefix. Because the browser calls another origin directly, set
+`ALLOWED_ORIGINS=http://localhost:5173` in the backend `.env` during development.
+
+Open http://localhost:5173.
 
 Production build:
 
@@ -141,7 +145,7 @@ docker compose up --build
 
 | Service | URL | Notes |
 | --- | --- | --- |
-| Frontend | http://localhost:3000 | nginx serves the SPA and proxies `/api` to the backend |
+| Frontend | http://localhost:3000 | nginx serves the SPA; `VITE_API_URL` is injected at build time (defaults to `http://localhost:8000`) |
 | Backend | http://localhost:8000 | Interactive docs at `/docs` |
 | PostgreSQL | localhost:5432 | Database `transito`, user/password `transito` |
 | Ollama | http://localhost:11434 | Needed only for `/chat`; pull the configured model once |

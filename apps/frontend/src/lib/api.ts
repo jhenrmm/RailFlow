@@ -12,8 +12,10 @@ import type {
   User,
 } from "../types";
 
-const configuredBase = import.meta.env.VITE_API_URL as string | undefined;
-const API_BASE_URL = (configuredBase?.trim() || "/api").replace(/\/$/, "");
+// A URL do backend vem sempre de VITE_API_URL (veja apps/frontend/.env.example).
+// Não existe fallback "/api": a conexão é feita diretamente com o backend.
+const configuredBase = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? "";
+const API_BASE_URL = configuredBase.replace(/\/+$/, "");
 
 const TOKEN_KEY = "transito.token";
 const USER_KEY = "transito.user";

@@ -17,7 +17,12 @@ services:
         condition: service_started
 
   frontend:
-    build: ./apps/frontend
+    build:
+      context: ./apps/frontend
+      args:
+        # O browser acessa o backend pelo host, não pelo nome interno do Compose.
+        # Sobrescreva com a URL pública do backend se necessário.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
     ports:
       - "3000:80"
     depends_on:
