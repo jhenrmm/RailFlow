@@ -52,8 +52,8 @@ through a small allowlisted tool set.
 - **History** — every analysis is stored per user with its assessment source/version; legacy
   model-generated rows stay clearly labelled as `legacy-ai`.
 - **Chatbot (optional)** — authenticated `/chat` endpoint using Ollama with a fixed system prompt
-  and allowlisted tools. Conversations are bounded, retained for a configurable period and
-  deletable by their owner.
+  and allowlisted tools, including place-name weather lookup via Open-Meteo geocoding.
+  Conversations are bounded, retained for a configurable period and deletable by their owner.
 - **Frontend** — responsive dashboard, route analysis form with results, paginated history and a
   conversation-based chat UI.
 
@@ -195,10 +195,12 @@ Changing a threshold requires a new `ASSESSMENT_VERSION` so stored results remai
 | `DELETE` | `/chat/conversations/{id}` | Delete one conversation owned by the caller (`204`) |
 
 Chat requires authentication, is rate-limited per user, and returns `503` when Ollama is
-unavailable. The model can only call three allowlisted, schema-validated tools: `analyze_route`,
-`get_saved_analysis` (scoped to the caller in the database query), and `compare_profiles`. User and
-tool text is treated as untrusted data. Conversations are bounded by message/tool/response limits
-and expired after `CHAT_RETENTION_DAYS`.
+unavailable. The model can only call four allowlisted, schema-validated tools: `analyze_route`,
+`get_weather_for_place` (geocodes a place name with Open-Meteo and returns its current forecast),
+`get_saved_analysis` (scoped to the caller in the database query), and `compare_profiles`. Route
+questions are directed to the Analyze route page; the assistant answers weather questions about
+specific places. User and tool text is treated as untrusted data. Conversations are bounded by
+message/tool/response limits and expired after `CHAT_RETENTION_DAYS`.
 
 ### History and operations
 

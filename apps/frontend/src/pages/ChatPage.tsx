@@ -30,9 +30,9 @@ import type {
 } from "../types";
 
 const suggestions = [
+  "What is the weather in Lisbon today?",
+  "How is the weather in São Paulo right now?",
   "Summarize my most recent route analysis.",
-  "Compare driving and cycling for my saved trip.",
-  "What weather should I expect along my last route?",
   "Which of my analyses had moderate weather disruption?",
 ];
 
@@ -129,7 +129,18 @@ export function ChatPage() {
       return;
     }
 
+    // Show the user's message immediately; the temporary entry is replaced by
+    // the persisted conversation once the assistant responds.
+    const pendingId = -Date.now();
+    const pendingMessage: ChatMessageEntry = {
+      id: pendingId,
+      role: "user",
+      content: text,
+      created_at: new Date().toISOString(),
+    };
+
     setInput("");
+    setMessages((current) => [...current, pendingMessage]);
     setSending(true);
     setError(null);
     setToolsUsed([]);
@@ -148,6 +159,7 @@ export function ChatPage() {
       setConversations(list);
       setToolsUsed(response.tools_used);
     } catch (err) {
+      setMessages((current) => current.filter((message) => message.id !== pendingId));
       setInput(text);
       setError(errorMessage(err));
     } finally {
@@ -171,7 +183,7 @@ export function ChatPage() {
     <>
       <PageHeader
         title="AI travel assistant"
-        description="Ask questions grounded in route tools and your saved analyses."
+        description="Ask about the weather in a specific place or about your saved analyses."
         actions={<Badge tone="violet">Optional service</Badge>}
       />
 
@@ -236,10 +248,10 @@ export function ChatPage() {
                 <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
                   <Sparkles className="h-7 w-7" />
                 </div>
-                <h2 className="text-lg font-bold text-slate-900">Ask about your routes</h2>
+                <h2 className="text-lg font-bold text-slate-900">Ask about weather in a place</h2>
                 <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-500">
-                  The assistant can analyze routes, read your saved analyses and compare travel
-                  profiles through a small set of allowlisted tools.
+                  The assistant looks up current weather for named places and can read your saved
+                  analyses. For a route analysis, use Analyze route.
                 </p>
                 <div className="mt-6 grid w-full max-w-2xl gap-2 sm:grid-cols-2">
                   {suggestions.map((suggestion) => (

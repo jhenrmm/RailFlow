@@ -6,7 +6,8 @@ import pytest
 
 from app.config import CHAT_RETENTION_DAYS
 from app.models import ChatConversation
-from app.services import chat, rate_limit, routing, weather
+from app.services import chat, places, rate_limit, routing, weather
+from app.services.http import UpstreamServiceError
 from app.services.llm import (
     ChatCompletion,
     ChatUnavailableError,
@@ -106,6 +107,7 @@ def test_chat_is_persisted_and_deletable(api, register_user, use_provider):
     }
     assert {tool["function"]["name"] for tool in provider.calls[0][1]} == {
         "analyze_route",
+        "get_weather_for_place",
         "get_saved_analysis",
         "compare_profiles",
     }
@@ -214,6 +216,88 @@ def test_analyze_route_tool_uses_deterministic_service(
     assert payload["assessment"]["source"] == "rules"
     assert payload["assessment"]["weather_disruption"] == "none"
     assert len(payload["weather"]) == 5
+
+
+def test_place_weather_tool_returns_forecast_for_named_place(
+    api, register_user, use_provider, monkeypatch
+):
+    auth = register_user("place-weather@example.com")
+    monkeypatch.setattr(
+        places,
+        "search_places",
+        lambda name: [
+            {
+                "name": "Sao Paulo",
+                "latitude": -23.5,
+                "longitude": -46.6,
+                "country": "Brazil",
+                "admin1": "Sao Paulo",
+            },
+            {"name": "Sao Paulo", "latitude": 40.0, "longitude": -8.0, "country": "Portugal"},
+        ],
+    )
+    monkeypatch.setattr(
+        weather,
+        "fetch_weather",
+        lambda lat, lon: {"temperature_2m": 22, "time": "2026-01-01T10:00"},
+    )
+    provider = use_provider(
+        ChatCompletion(
+            content="",
+            tool_calls=[ToolCall("get_weather_for_place", {"place": "Sao Paulo"})],
+        ),
+        ChatCompletion(content="It is 22 degrees in Sao Paulo, Brazil."),
+    )
+
+    response = ask(api, auth, "What is the weather in Sao Paulo?")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["tools_used"] == ["get_weather_for_place"]
+    payload = json.loads(provider.calls[1][0][-1]["content"])
+    assert payload["place"]["name"] == "Sao Paulo"
+    assert payload["place"]["country"] == "Brazil"
+    assert payload["weather"]["temperature_2m"] == 22
+    assert payload["other_matches"][0]["country"] == "Portugal"
+
+
+def test_place_weather_tool_reports_unknown_place(api, register_user, use_provider, monkeypatch):
+    auth = register_user("unknown-place@example.com")
+    monkeypatch.setattr(places, "search_places", lambda name: [])
+    provider = use_provider(
+        ChatCompletion(
+            content="",
+            tool_calls=[ToolCall("get_weather_for_place", {"place": "Atlantis"})],
+        ),
+        ChatCompletion(content="I could not find that place; which city do you mean?"),
+    )
+
+    response = ask(api, auth, "How is the weather in Atlantis?")
+
+    assert response.status_code == 200, response.text
+    payload = json.loads(provider.calls[1][0][-1]["content"])
+    assert payload["error"] == "place_not_found"
+
+
+def test_place_weather_tool_reports_geocoding_outage(api, register_user, use_provider, monkeypatch):
+    auth = register_user("geocoding-outage@example.com")
+
+    def fail(name):
+        raise UpstreamServiceError("geocoding unavailable")
+
+    monkeypatch.setattr(places, "search_places", fail)
+    provider = use_provider(
+        ChatCompletion(
+            content="",
+            tool_calls=[ToolCall("get_weather_for_place", {"place": "Lima"})],
+        ),
+        ChatCompletion(content="The weather service is temporarily unavailable."),
+    )
+
+    response = ask(api, auth, "Weather in Lima?")
+
+    assert response.status_code == 200, response.text
+    payload = json.loads(provider.calls[1][0][-1]["content"])
+    assert payload["error"] == "tool_unavailable"
 
 
 def test_compare_profiles_tool_repeats_deterministic_services(

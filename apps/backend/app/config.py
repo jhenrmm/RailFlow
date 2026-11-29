@@ -11,6 +11,10 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
 WEATHER_TIMEOUT = float(os.getenv("WEATHER_TIMEOUT", "10"))
 
+# Open-Meteo geocoding (place names to coordinates, no key)
+GEOCODING_URL = os.getenv("GEOCODING_URL", "https://geocoding-api.open-meteo.com/v1/search")
+GEOCODING_TIMEOUT = float(os.getenv("GEOCODING_TIMEOUT", "10"))
+
 # OpenRoute (rotas)
 OPENROUTE_API_KEY = os.getenv("OPENROUTE_API_KEY")
 OPENROUTE_ROUTING_URL = os.getenv(

@@ -17,13 +17,22 @@ from sqlalchemy.orm import Session
 from app.config import CHAT_MAX_TOOL_RESULT_CHARS
 from app.models import RouteAnalysisHistory
 from app.schemas import CompareProfilesRequest, RouteAnalysisRequest
-from app.services import trips
+from app.services import places, trips, weather
+from app.services.http import UpstreamServiceError
 
 logger = logging.getLogger("transito.chat_tools")
 
 
 class SavedAnalysisArgs(BaseModel):
     analysis_id: int = Field(ge=1, description="Id returned by GET /history.")
+
+
+class PlaceWeatherArgs(BaseModel):
+    place: str = Field(
+        min_length=1,
+        max_length=120,
+        description="Name of a specific city or place, optionally including its country.",
+    )
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,25 @@ def _get_saved_analysis(args: SavedAnalysisArgs, db: Session, user_id: int) -> d
     return response
 
 
+def _get_place_weather(args: PlaceWeatherArgs, _db: Session, _user_id: int) -> dict:
+    candidates = places.search_places(args.place)
+    if not candidates:
+        return {
+            "error": "place_not_found",
+            "detail": f"No matching place was found for '{args.place}'. Ask the user to clarify.",
+        }
+    place = candidates[0]
+    return {
+        "place": place,
+        "other_matches": [
+            {key: candidate.get(key) for key in ("name", "admin1", "country") if candidate.get(key)}
+            for candidate in candidates[1:]
+        ],
+        "weather": weather.fetch_weather(place["latitude"], place["longitude"]),
+        "forecast_source": "open-meteo",
+    }
+
+
 def _compare_profiles(args: CompareProfilesRequest, _db: Session, _user_id: int) -> dict:
     return {"profiles": trips.compare_profiles(args)}
 
@@ -96,6 +124,16 @@ _TOOLS: dict[str, ToolSpec] = {
         ),
         args_model=RouteAnalysisRequest,
         handler=_analyze_route,
+    ),
+    "get_weather_for_place": ToolSpec(
+        name="get_weather_for_place",
+        description=(
+            "Look up a place by name and return the current weather forecast for that "
+            "specific place, including which place was selected and any other matches. "
+            "Use this for weather questions about a named place; never guess the weather."
+        ),
+        args_model=PlaceWeatherArgs,
+        handler=_get_place_weather,
     ),
     "get_saved_analysis": ToolSpec(
         name="get_saved_analysis",
@@ -170,7 +208,7 @@ def execute_tool(name: str, arguments: dict[str, Any], db: Session, user_id: int
 
     try:
         return _bounded(spec.handler(args, db, user_id))
-    except trips.TripServiceError as exc:
+    except (trips.TripServiceError, UpstreamServiceError) as exc:
         return _bounded({"error": "tool_unavailable", "detail": str(exc)})
     except Exception:
         logger.exception("Chat tool %s failed", name)
