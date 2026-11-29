@@ -118,12 +118,11 @@ npm install
 npm run dev
 ```
 
-Copy `apps/frontend/.env.example` to `apps/frontend/.env` before starting the dev server. The
-frontend always connects to the backend through `VITE_API_URL` — there is no `/api` proxy or
-hard-coded fallback. For local development use `VITE_API_URL=http://localhost:8000`; in production
-use the full backend URL (for example `https://transito-backend.onrender.com`). Never add `/api`:
-the backend routes have no such prefix. Because the browser calls another origin directly, set
-`ALLOWED_ORIGINS=http://localhost:5173` in the backend `.env` during development.
+The frontend connects to the backend through `VITE_API_URL`. In development the variable is
+optional and falls back to `http://localhost:8000`; in production it is required — set it to the
+full backend URL (for example `https://railflow-o9rm.onrender.com`) in the frontend build, otherwise
+requests fail with a clear configuration error. Never add `/api`: the backend routes have no such
+prefix. The backend allows `http://localhost:5173` by default for CORS.
 
 Open http://localhost:5173.
 
@@ -172,7 +171,8 @@ The backend Root Directory is important: starting uvicorn from the repository ro
 `uvicorn apps.backend.app.main:app` fails with `ModuleNotFoundError: No module named 'app'` because
 the backend uses absolute imports. `VITE_*` variables are inlined during the Vite build, so after
 changing `VITE_API_URL` you must rebuild/redeploy the frontend. Since the frontend calls a
-different origin, `ALLOWED_ORIGINS` on the backend must contain the frontend URL for CORS.
+different origin, `ALLOWED_ORIGINS` should contain the frontend URL; `https://*.onrender.com`
+origins are accepted automatically when the variable is not set.
 
 ## API endpoints
 
@@ -254,7 +254,7 @@ The most important ones:
 | `DATABASE_URL` | yes | SQLAlchemy connection string |
 | `OPENROUTE_API_KEY` | yes | OpenRoute API key |
 | `JWT_SECRET_KEY` | yes | JWT signing secret; use a long random value |
-| `ALLOWED_ORIGINS` | no | Comma-separated origins allowed to call the API directly |
+| `ALLOWED_ORIGINS` | no | Comma-separated origins allowed to call the API (defaults to `http://localhost:5173`; `https://*.onrender.com` is always accepted) |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | no | Chat provider settings (defaults: `http://localhost:11434`, `qwen3:4b`) |
 
 ## License

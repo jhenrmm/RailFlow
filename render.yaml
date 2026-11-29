@@ -19,7 +19,8 @@ services:
         sync: false
       - key: JWT_SECRET_KEY
         sync: false
-      # URL do frontend, ex.: https://transito-frontend.onrender.com
+      # Opcional: URL do frontend, ex.: https://transito-frontend.onrender.com.
+      # Sem valor, o backend aceita http://localhost:5173 e *.onrender.com.
       - key: ALLOWED_ORIGINS
         sync: false
 

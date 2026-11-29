@@ -12,10 +12,12 @@ import type {
   User,
 } from "../types";
 
-// A URL do backend vem sempre de VITE_API_URL (veja apps/frontend/.env.example).
-// Não existe fallback "/api": a conexão é feita diretamente com o backend.
-const configuredBase = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? "";
-const API_BASE_URL = configuredBase.replace(/\/+$/, "");
+// VITE_API_URL é a URL do backend. Em desenvolvimento, usa localhost:8000 quando
+// a variável não está definida; em produção ela é obrigatória (mesmo padrão do StudyLink).
+const configuredBase = import.meta.env.VITE_API_URL as string | undefined;
+const API_BASE_URL = (
+  configuredBase?.trim() || (import.meta.env.DEV ? "http://localhost:8000" : "")
+).replace(/\/+$/, "");
 
 const TOKEN_KEY = "transito.token";
 const USER_KEY = "transito.user";
@@ -54,6 +56,10 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!API_BASE_URL) {
+    throw new ApiError(0, "Backend não configurado: defina VITE_API_URL no deploy do frontend.");
+  }
+
   const headers = new Headers(init.headers);
   const token = getStoredToken();
 
