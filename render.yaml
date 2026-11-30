@@ -23,6 +23,14 @@ services:
       # Sem valor, o backend aceita http://localhost:5173 e *.onrender.com.
       - key: ALLOWED_ORIGINS
         sync: false
+      # Open-Meteo free tier is IP-shared; keep forecasts briefly and back off
+      # slowly on 429 instead of hammering the quota with parallel retries.
+      - key: WEATHER_CACHE_TTL_SECONDS
+        value: "300"
+      - key: HTTP_RATE_LIMIT_BACKOFF_SECONDS
+        value: "5"
+      - key: HTTP_MAX_RETRY_DELAY_SECONDS
+        value: "30"
 
   - type: web
     name: transito-frontend

@@ -6,6 +6,9 @@ import os
 os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret-key-not-for-production-use")
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("OPENROUTE_API_KEY", "test-openroute-key")
+# Tests exercise the provider calls directly; caching is enabled explicitly
+# in the test that checks it.
+os.environ.setdefault("WEATHER_CACHE_TTL_SECONDS", "0")
 
 from collections.abc import Iterator  # noqa: E402
 

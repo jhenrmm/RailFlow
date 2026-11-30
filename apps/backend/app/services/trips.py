@@ -4,7 +4,6 @@ This service never calls a language model: route analysis remains available
 when Ollama is down or not configured.
 """
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -64,17 +63,19 @@ def analyze_trip(request: RouteAnalysisRequest) -> TripAnalysis:
 
     departure = datetime.now(timezone.utc)
 
-    def fetch(point: tuple[str, float, float, float]) -> WeatherSnapshot:
-        label, lat, lon, progress = point
-        arrival = departure + timedelta(seconds=route["duration_s"] * progress)
-        data = weather.fetch_weather(lat, lon, arrival)
-        return WeatherSnapshot(location=label, latitude=lat, longitude=lon, **data)
-
+    arrivals = [
+        (lat, lon, departure + timedelta(seconds=route["duration_s"] * progress))
+        for _, lat, lon, progress in points
+    ]
     try:
-        with ThreadPoolExecutor(max_workers=len(points)) as executor:
-            snapshots = list(executor.map(fetch, points))
+        forecasts = weather.fetch_weather_batch(arrivals)
     except Exception as exc:
         raise WeatherServiceError("Weather service unavailable") from exc
+
+    snapshots = [
+        WeatherSnapshot(location=label, latitude=lat, longitude=lon, **data)
+        for (label, lat, lon, _), data in zip(points, forecasts, strict=True)
+    ]
 
     summary = RouteSummary(
         profile=request.profile,

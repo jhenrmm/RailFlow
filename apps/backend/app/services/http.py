@@ -6,7 +6,13 @@ from typing import Any
 
 import httpx
 
-from app.config import HTTP_MAX_CONNECTIONS, HTTP_RETRY_ATTEMPTS, HTTP_RETRY_BACKOFF_SECONDS
+from app.config import (
+    HTTP_MAX_CONNECTIONS,
+    HTTP_MAX_RETRY_DELAY_SECONDS,
+    HTTP_RATE_LIMIT_BACKOFF_SECONDS,
+    HTTP_RETRY_ATTEMPTS,
+    HTTP_RETRY_BACKOFF_SECONDS,
+)
 
 _client: httpx.Client | None = None
 
@@ -35,6 +41,23 @@ def _get_client() -> httpx.Client:
     return _client
 
 
+def _retry_delay(response: httpx.Response | None, attempt: int) -> float:
+    """Pick a pause long enough for the provider's rate-limit window."""
+    if response is not None and response.status_code == 429:
+        retry_after = response.headers.get("Retry-After")
+        if retry_after:
+            try:
+                return min(float(retry_after), HTTP_MAX_RETRY_DELAY_SECONDS)
+            except ValueError:
+                pass
+        return min(
+            HTTP_RATE_LIMIT_BACKOFF_SECONDS * (attempt + 1),
+            HTTP_MAX_RETRY_DELAY_SECONDS,
+        )
+    delay = HTTP_RETRY_BACKOFF_SECONDS * (2**attempt)
+    return delay + random.uniform(0, delay / 4)
+
+
 def request_with_retries(
     method: str,
     url: str,
@@ -43,9 +66,14 @@ def request_with_retries(
     attempts: int = HTTP_RETRY_ATTEMPTS,
     **kwargs: Any,
 ) -> httpx.Response:
-    """Send a request with bounded exponential backoff and jitter."""
+    """Send a request with bounded exponential backoff and jitter.
+
+    A 429 is retried with a much longer pause (or the provider's Retry-After)
+    because free-tier quotas are counted over minute/hour/day windows.
+    """
     last_error: httpx.HTTPError | None = None
     for attempt in range(attempts):
+        response: httpx.Response | None = None
         try:
             response = _get_client().request(method, url, timeout=timeout, **kwargs)
             response.raise_for_status()
@@ -63,8 +91,7 @@ def request_with_retries(
             last_error = exc
 
         if attempt + 1 < attempts:
-            delay = HTTP_RETRY_BACKOFF_SECONDS * (2**attempt)
-            time.sleep(delay + random.uniform(0, delay / 4))
+            time.sleep(_retry_delay(response, attempt))
 
     raise UpstreamServiceError(f"Upstream request failed: {method} {url}") from last_error
 

@@ -1,8 +1,11 @@
 from datetime import datetime, timezone
 
+import httpx
 import pytest
 
-from app.services import places, routing, weather
+from app.schemas import Coordinates
+from app.services import http as http_service
+from app.services import places, routing, trips, weather
 from app.services.http import UpstreamResponseError, UpstreamServiceError
 
 
@@ -143,3 +146,117 @@ def test_routing_maps_client_errors(monkeypatch, status, expected):
             type("Coordinates", (), {"lat": 3, "lon": 4})(),
             "driving-car",
         )
+
+
+def test_weather_batch_uses_one_request_for_all_points(monkeypatch):
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append(kwargs["params"])
+        return FakeResponse(
+            [
+                {"current": {"temperature_2m": 10}},
+                {"current": {"temperature_2m": 20}},
+            ]
+        )
+
+    monkeypatch.setattr(weather, "request_with_retries", fake_request)
+
+    result = weather.fetch_weather_batch([(1.0, 2.0, None), (3.0, 4.0, None)])
+
+    assert len(calls) == 1
+    assert calls[0]["latitude"] == "1.0,3.0"
+    assert calls[0]["longitude"] == "2.0,4.0"
+    assert [item["temperature_2m"] for item in result] == [10, 20]
+
+
+def test_weather_batch_reuses_cached_payload(monkeypatch):
+    weather._cache.clear()
+    monkeypatch.setattr(weather, "WEATHER_CACHE_TTL_SECONDS", 60)
+    calls = []
+
+    def fake_request(*args, **kwargs):
+        calls.append(kwargs["params"])
+        return FakeResponse({"current": {"temperature_2m": 10}})
+
+    monkeypatch.setattr(weather, "request_with_retries", fake_request)
+
+    first = weather.fetch_weather_batch([(1.0, 2.0, None)])
+    second = weather.fetch_weather_batch([(1.0, 2.0, None)])
+
+    assert first == second
+    assert len(calls) == 1
+
+
+def test_analyze_trip_fetches_all_points_with_one_call(monkeypatch):
+    route = {
+        "distance_m": 1000,
+        "duration_s": 600,
+        "coordinates": [
+            {"lat": -23.5, "lon": -46.2},
+            {"lat": -23.52, "lon": -46.22},
+        ],
+    }
+    monkeypatch.setattr(trips.routing, "fetch_route", lambda *_: route)
+    calls = []
+
+    def fake_batch(points):
+        calls.append(points)
+        return [{"temperature_2m": 20} for _ in points]
+
+    monkeypatch.setattr(trips.weather, "fetch_weather_batch", fake_batch)
+
+    result = trips.analyze_trip(
+        trips.RouteAnalysisRequest(
+            origin=Coordinates(lat=-23.5, lon=-46.2),
+            destination=Coordinates(lat=-23.52, lon=-46.22),
+        )
+    )
+
+    assert len(calls) == 1
+    assert len(calls[0]) == 5
+    assert len(result.weather) == 5
+
+
+def test_http_retry_honours_retry_after(monkeypatch):
+    monkeypatch.setattr(http_service, "HTTP_RATE_LIMIT_BACKOFF_SECONDS", 5)
+    monkeypatch.setattr(http_service, "HTTP_MAX_RETRY_DELAY_SECONDS", 30)
+    delays: list[float] = []
+    monkeypatch.setattr(http_service.time, "sleep", delays.append)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "7"})
+        return httpx.Response(200, json={"ok": True})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(http_service, "_get_client", lambda: client)
+
+    response = http_service.request_with_retries("GET", "https://example.test", timeout=1)
+
+    assert response.status_code == 200
+    assert len(calls) == 2
+    assert delays == [7.0]
+
+
+def test_http_retry_uses_longer_backoff_for_rate_limits(monkeypatch):
+    monkeypatch.setattr(http_service, "HTTP_RATE_LIMIT_BACKOFF_SECONDS", 5)
+    monkeypatch.setattr(http_service, "HTTP_MAX_RETRY_DELAY_SECONDS", 30)
+    delays: list[float] = []
+    monkeypatch.setattr(http_service.time, "sleep", delays.append)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(429)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(http_service, "_get_client", lambda: client)
+
+    with pytest.raises(UpstreamServiceError):
+        http_service.request_with_retries("GET", "https://example.test", timeout=1)
+
+    assert len(calls) == 3
+    assert delays == [5.0, 10.0]

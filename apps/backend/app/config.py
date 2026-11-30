@@ -10,6 +10,9 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 # Open-Meteo (clima, sem chave)
 OPEN_METEO_URL = os.getenv("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
 WEATHER_TIMEOUT = float(os.getenv("WEATHER_TIMEOUT", "10"))
+# Forecasts change on an hourly cadence; keep responses briefly to avoid
+# repeating identical requests against the shared free-tier IP quota.
+WEATHER_CACHE_TTL_SECONDS = float(os.getenv("WEATHER_CACHE_TTL_SECONDS", "300"))
 
 # Open-Meteo geocoding (place names to coordinates, no key)
 GEOCODING_URL = os.getenv("GEOCODING_URL", "https://geocoding-api.open-meteo.com/v1/search")
@@ -41,6 +44,10 @@ CHAT_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("CHAT_RATE_LIMIT_WINDOW_SECONDS",
 # Outbound HTTP
 HTTP_RETRY_ATTEMPTS = int(os.getenv("HTTP_RETRY_ATTEMPTS", "3"))
 HTTP_RETRY_BACKOFF_SECONDS = float(os.getenv("HTTP_RETRY_BACKOFF_SECONDS", "0.25"))
+# Open-Meteo's free tier counts calls per minute/hour/day, so a 429 needs a
+# much longer pause than a transient 5xx. Honour Retry-After when present.
+HTTP_RATE_LIMIT_BACKOFF_SECONDS = float(os.getenv("HTTP_RATE_LIMIT_BACKOFF_SECONDS", "5"))
+HTTP_MAX_RETRY_DELAY_SECONDS = float(os.getenv("HTTP_MAX_RETRY_DELAY_SECONDS", "30"))
 HTTP_MAX_CONNECTIONS = int(os.getenv("HTTP_MAX_CONNECTIONS", "20"))
 
 # JWT
@@ -78,6 +85,10 @@ def validate_settings() -> None:
         raise RuntimeError("HTTP_RETRY_ATTEMPTS must be at least 1")
     if HTTP_RETRY_BACKOFF_SECONDS < 0:
         raise RuntimeError("HTTP_RETRY_BACKOFF_SECONDS must not be negative")
+    if HTTP_RATE_LIMIT_BACKOFF_SECONDS < 0 or HTTP_MAX_RETRY_DELAY_SECONDS < 0:
+        raise RuntimeError("Rate-limit backoff settings must not be negative")
+    if WEATHER_CACHE_TTL_SECONDS < 0:
+        raise RuntimeError("WEATHER_CACHE_TTL_SECONDS must not be negative")
     if HTTP_MAX_CONNECTIONS < 1:
         raise RuntimeError("HTTP_MAX_CONNECTIONS must be at least 1")
     if CHAT_MAX_TOOL_CALLS < 1:

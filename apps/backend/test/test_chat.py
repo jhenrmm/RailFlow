@@ -62,14 +62,17 @@ def mock_route_services(monkeypatch):
     monkeypatch.setattr(routing, "fetch_route", lambda *_: ROUTE)
     monkeypatch.setattr(
         weather,
-        "fetch_weather",
-        lambda lat, lon, target: {
-            "temperature_2m": 22,
-            "weather_code": 0,
-            "precipitation": 0,
-            "wind_speed_10m": 0,
-            "time": target.isoformat(),
-        },
+        "fetch_weather_batch",
+        lambda points: [
+            {
+                "temperature_2m": 22,
+                "weather_code": 0,
+                "precipitation": 0,
+                "wind_speed_10m": 0,
+                "time": target.isoformat(),
+            }
+            for _, _, target in points
+        ],
     )
 
 

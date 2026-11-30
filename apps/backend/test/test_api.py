@@ -29,7 +29,11 @@ def use_fake_weather(monkeypatch, **conditions):
             "time": target.isoformat(),
         }
 
-    monkeypatch.setattr(weather, "fetch_weather", fetch)
+    monkeypatch.setattr(
+        weather,
+        "fetch_weather_batch",
+        lambda points: [fetch(lat, lon, target) for lat, lon, target in points],
+    )
 
 
 def analyze(api, auth):
@@ -181,7 +185,9 @@ def test_returns_bad_gateway_when_routing_service_fails(api, register_user, monk
 def test_returns_bad_gateway_when_weather_service_fails(api, register_user, monkeypatch):
     use_fake_route(monkeypatch)
     monkeypatch.setattr(
-        weather, "fetch_weather", lambda *_: (_ for _ in ()).throw(RuntimeError("down"))
+        weather,
+        "fetch_weather_batch",
+        lambda *_: (_ for _ in ()).throw(RuntimeError("down")),
     )
     auth = register_user("weather@example.com")
 
